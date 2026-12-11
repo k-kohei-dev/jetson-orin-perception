@@ -6,9 +6,9 @@ Edge perception pipeline: IMX219 camera -> YOLOX -> TensorRT -> ROS 2 on Jetson 
 
 Python commands run in the PC venv (`. ~/venvs/trt/bin/activate && unset PYTHONPATH`).
 
-- test: none yet (Phase 2 adds an evaluation script)
+- test: `python -m pytest -q tests` (CPU only; no GPU or dataset needed)
 - typecheck: none
-- lint: `python -m py_compile scripts/*.py`
+- lint: `python -m py_compile scripts/*.py tests/*.py`
 - preview: `python scripts/infer.py --image ~/src/YOLOX/assets/dog.jpg --ckpt ~/models/yolox/yolox_s.pth --engine fp16=~/models/yolox/yolox_s_fp16.engine --out-dir ~/models/yolox/outputs`
 - release: none (push to `main`)
 - build (Jetson): `colcon build --packages-select camera_publisher` in `~/ros2_ws`

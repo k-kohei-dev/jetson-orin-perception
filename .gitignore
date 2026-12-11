@@ -27,3 +27,4 @@ compile_commands.json
 *.trt
 outputs/
 datasets/
+.pytest_cache/
