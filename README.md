@@ -2,6 +2,23 @@
 
 A ROS 2 node that captures frames from a CSI camera (Raspberry Pi Camera V2 / Sony IMX219) on the NVIDIA Jetson Orin Nano and publishes them as `sensor_msgs/Image` messages. This serves as the perception input layer for an autonomous-driving-oriented edge AI pipeline.
 
+## Goal
+
+Take a camera-input perception pipeline all the way to deployment on an edge device (Jetson Orin Nano Super, JetPack 6.2.1), and optimize inference on it: quantization (FP16 / INT8 / mixed precision) and end-to-end latency.
+
+### v1.0 definition of done (target: 2027-03)
+
+1. IMX219 -> YOLOX (object detection) -> ROS 2 publishing runs on the Jetson.
+2. A comparison table of FP32 / FP16 / INT8 accuracy (mAP), latency, and memory usage, with a root-cause analysis of the INT8 accuracy drop and the results of a mixed-precision fix.
+3. A per-stage latency breakdown (capture -> acquire -> preprocess -> inference -> postprocess -> publish), with before/after numbers for at least one optimization.
+4. Engine build through benchmarking is reproducible with a single command.
+5. This README documents the architecture diagram, results, design decisions, and a log of what did not work.
+
+### Policies
+
+- YOLOX is the Megvii implementation (Apache-2.0). The Ultralytics implementation (AGPL-3.0) is not used.
+- COCO images are not committed to this repository; they are downloaded by a script.
+
 ## Overview
 
 This project implements the camera input stage of a real-time perception pipeline on the Jetson Orin Nano Super. It uses GStreamer with NVIDIA's hardware-accelerated `nvarguscamerasrc` to capture frames from the IMX219 CSI sensor, converts them to OpenCV format via `cv_bridge`, and publishes them on a ROS 2 topic at 30 FPS.
@@ -81,8 +98,10 @@ IMX219 sensor
 ## Roadmap
 
 - [x] Phase 1: CSI camera capture and ROS 2 publishing
-- [ ] Phase 2: Real-time object detection (YOLO + TensorRT)
-- [ ] Phase 3: Monocular depth estimation and multi-object tracking
+- [ ] Phase 2: YOLOX-S -> ONNX -> TensorRT FP16 on a PC (RTX 4060); evaluate FP32 / FP16 mAP and latency on a COCO val subset
+- [ ] Phase 3: Reproduce on the Jetson; INT8 PTQ (calibration), per-layer sensitivity analysis, mixed precision
+- [ ] Phase 4: C++ TensorRT inference node connected to the existing camera publisher; per-stage latency measurement and optimization (GPU preprocessing, fewer copies, etc.)
+- [ ] Phase 5: Single-command reproduction, documentation, and demo
 
 ## License
 
