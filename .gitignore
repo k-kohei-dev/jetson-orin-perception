@@ -18,3 +18,12 @@ __pycache__/
 # OS
 .DS_Store
 compile_commands.json
+
+# Models and generated artifacts (never commit weights, engines or datasets)
+*.pth
+*.onnx
+*.engine
+*.plan
+*.trt
+outputs/
+datasets/

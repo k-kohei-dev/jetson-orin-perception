@@ -1,0 +1,30 @@
+# PC (x86_64, RTX 4060, WSL2 Ubuntu 24.04, Python 3.12) inference environment.
+# Versions verified for Phase 2. No system CUDA toolkit needed: the CUDA
+# runtime libraries come from the wheels below.
+#
+#   python3 -m venv ~/venvs/trt && . ~/venvs/trt/bin/activate
+#   pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cu124
+#   pip install --no-deps torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cu124
+#   pip install -r requirements-pc.txt
+#
+# YOLOX (Megvii, Apache-2.0) is used from a source clone, not pip-installed
+# (its requirements pin onnx-simplifier==0.4.10 and build a C++ extension):
+#   git clone https://github.com/Megvii-BaseDetection/YOLOX ~/src/YOLOX   # verified at 6ddff48
+#   echo ~/src/YOLOX > "$(python -c 'import site; print(site.getsitepackages()[0])')/yolox_src.pth"
+
+# TensorRT 10.3 matches JetPack 6.2.1 on the Jetson.
+tensorrt-cu12==10.3.0
+# onnxruntime-gpu >= 1.25 targets CUDA 13; 1.24.x is the CUDA 12 build.
+onnxruntime-gpu==1.24.4
+onnx==1.23.2
+onnxsim==0.8.1
+cuda-python==12.9.11
+numpy==2.5.5
+pillow==13.0.0
+opencv-python-headless==5.1.0.95
+loguru==0.8.0
+tqdm==4.70.1
+tabulate==0.10.0
+psutil==7.2.2
+pycocotools==2.0.11
+thop==0.1.1.post2209072238

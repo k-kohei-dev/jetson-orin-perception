@@ -85,6 +85,26 @@ ros2 topic list
 ros2 topic hz /camera/image_raw
 \`\`\`
 
+## Object detection on a PC (Phase 2, work in progress)
+
+YOLOX-S -> ONNX -> TensorRT, run on an x86_64 PC (RTX 4060, WSL2). Results will be filled in by the COCO evaluation in Phase 2; the single-image check below is only a smoke test.
+
+Set up the environment as described at the top of `requirements-pc.txt`, then:
+
+```bash
+unset PYTHONPATH   # keep a sourced ROS 2 environment out of the venv
+M=~/models/yolox   # weights and engines live outside the repository
+gh release download 0.1.1rc0 -R Megvii-BaseDetection/YOLOX -p yolox_s.pth -D $M
+
+python scripts/export_onnx.py --ckpt $M/yolox_s.pth --output $M/yolox_s.onnx
+python scripts/build_engine.py --onnx $M/yolox_s.onnx --output $M/yolox_s_fp32.engine --precision fp32
+python scripts/build_engine.py --onnx $M/yolox_s.onnx --output $M/yolox_s_fp16.engine --precision fp16
+python scripts/infer.py --image ~/src/YOLOX/assets/dog.jpg --ckpt $M/yolox_s.pth \
+    --engine fp32=$M/yolox_s_fp32.engine --engine fp16=$M/yolox_s_fp16.engine --out-dir $M/outputs
+```
+
+`infer.py` prints detections and inference-only latency (mean / p50 / p99 over 100 runs after warmup) for each backend, compares each engine's detections with the PyTorch FP32 reference, and writes annotated images and a JSON report.
+
 ## Architecture
 
 \`\`\`
