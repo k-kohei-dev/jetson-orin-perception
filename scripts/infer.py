@@ -12,124 +12,14 @@ Example:
 
 import argparse
 import json
-import time
 from pathlib import Path
 
 import cv2
-import numpy as np
 import tensorrt as trt
 import torch
-from cuda.bindings import runtime as cudart
 
 import yolox_common as yc
-
-
-def _ck(result):
-    err = result[0]
-    if err != cudart.cudaError_t.cudaSuccess:
-        raise RuntimeError(f"CUDA error: {err}")
-    return result[1] if len(result) > 1 else None
-
-
-def stats(samples_ms):
-    a = np.asarray(samples_ms)
-    return {
-        "mean_ms": round(float(a.mean()), 3),
-        "p50_ms": round(float(np.percentile(a, 50)), 3),
-        "p99_ms": round(float(np.percentile(a, 99)), 3),
-        "iters": int(a.size),
-    }
-
-
-class TrtRunner:
-    def __init__(self, engine_path):
-        logger = trt.Logger(trt.Logger.WARNING)
-        self.engine = trt.Runtime(logger).deserialize_cuda_engine(Path(engine_path).read_bytes())
-        self.ctx = self.engine.create_execution_context()
-        self.stream = _ck(cudart.cudaStreamCreate())
-        self.host, self.dev = {}, {}
-        for i in range(self.engine.num_io_tensors):
-            name = self.engine.get_tensor_name(i)
-            shape = tuple(self.engine.get_tensor_shape(name))
-            dtype = trt.nptype(self.engine.get_tensor_dtype(name))
-            self.host[name] = np.empty(shape, dtype=dtype)
-            self.dev[name] = _ck(cudart.cudaMalloc(self.host[name].nbytes))
-            self.ctx.set_tensor_address(name, self.dev[name])
-            if self.engine.get_tensor_mode(name) == trt.TensorIOMode.INPUT:
-                self.input_name = name
-            else:
-                self.output_name = name
-
-    def _copy(self, dst, src, nbytes, kind):
-        _ck(cudart.cudaMemcpyAsync(dst, src, nbytes, kind, self.stream))
-
-    def execute(self):
-        if not self.ctx.execute_async_v3(self.stream):
-            raise RuntimeError("TensorRT execution failed")
-        _ck(cudart.cudaStreamSynchronize(self.stream))
-
-    def __call__(self, blob):
-        h_in, h_out = self.host[self.input_name], self.host[self.output_name]
-        np.copyto(h_in, blob)
-        self._copy(self.dev[self.input_name], h_in.ctypes.data, h_in.nbytes,
-                   cudart.cudaMemcpyKind.cudaMemcpyHostToDevice)
-        self.execute()
-        self._copy(h_out.ctypes.data, self.dev[self.output_name], h_out.nbytes,
-                   cudart.cudaMemcpyKind.cudaMemcpyDeviceToHost)
-        _ck(cudart.cudaStreamSynchronize(self.stream))
-        return h_out.copy()
-
-    def bench(self, warmup, iters):
-        for _ in range(warmup):
-            self.execute()
-        samples = []
-        for _ in range(iters):
-            t0 = time.perf_counter()
-            self.execute()
-            samples.append((time.perf_counter() - t0) * 1e3)
-        return stats(samples)
-
-    def close(self):
-        for ptr in self.dev.values():
-            _ck(cudart.cudaFree(ptr))
-        _ck(cudart.cudaStreamDestroy(self.stream))
-
-
-class TorchRunner:
-    """FP32 PyTorch reference on CUDA (TF32 disabled)."""
-
-    def __init__(self, ckpt, name="yolox-s"):
-        from yolox.exp import get_exp
-
-        torch.backends.cuda.matmul.allow_tf32 = False
-        torch.backends.cudnn.allow_tf32 = False
-        model = get_exp(None, name).get_model()
-        state = torch.load(ckpt, map_location="cpu", weights_only=False)
-        model.load_state_dict(state.get("model", state))
-        model.head.decode_in_inference = False
-        self.model = model.cuda().eval()
-        self.x = None
-
-    @torch.inference_mode()
-    def __call__(self, blob):
-        self.x = torch.from_numpy(blob).cuda()
-        return self.model(self.x).float().cpu().numpy()
-
-    @torch.inference_mode()
-    def bench(self, warmup, iters):
-        for _ in range(warmup):
-            self.model(self.x)
-        torch.cuda.synchronize()
-        samples = []
-        for _ in range(iters):
-            t0 = time.perf_counter()
-            self.model(self.x)
-            torch.cuda.synchronize()
-            samples.append((time.perf_counter() - t0) * 1e3)
-        return stats(samples)
-
-    def close(self):
-        pass
+from runners import TorchRunner, TrtRunner
 
 
 def compare(ref, other, iou_thr=0.5):
@@ -189,7 +79,8 @@ def main():
     ref = None
     for label, make in backends:
         runner = make()
-        dets = yc.postprocess(runner(blob), ratio, score_thr=args.score_thr, nms_thr=args.nms_thr)
+        raw, _ = runner.infer(blob)
+        dets = yc.postprocess(raw, ratio, score_thr=args.score_thr, nms_thr=args.nms_thr)
         latency = runner.bench(args.warmup, args.iters)
         runner.close()
         yc.draw(img, dets, args.out_dir / f"{args.image.stem}_{label}.jpg")

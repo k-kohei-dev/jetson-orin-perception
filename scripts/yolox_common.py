@@ -50,6 +50,40 @@ def postprocess(raw, ratio, input_size=INPUT_SIZE, score_thr=0.3, nms_thr=0.45):
     return out
 
 
+def eval_postprocess(raw, conf_thre=0.01, nms_thre=0.65, num_classes=80):
+    """Official YOLOX evaluation post-processing (yolox.utils.postprocess, CPU).
+
+    Decodes the raw head output, keeps obj*cls >= conf_thre, class-aware NMS.
+    Returns an (N, 7) array [x1, y1, x2, y2, obj, cls_conf, cls_idx] in
+    network-input pixels, or an empty (0, 7) array.
+    """
+    import torch
+    from yolox.utils import postprocess as yolox_postprocess
+
+    decoded = demo_postprocess(raw.astype(np.float32).copy(), INPUT_SIZE)
+    out = yolox_postprocess(torch.from_numpy(decoded), num_classes, conf_thre, nms_thre)[0]
+    return np.zeros((0, 7), np.float32) if out is None else out.numpy()
+
+
+def to_coco(dets, ratio, image_id, class_ids):
+    """Convert eval_postprocess output to COCO result dicts (xywh, source pixels).
+
+    class_ids maps the model's contiguous class index to the COCO category id.
+    """
+    results = []
+    for x1, y1, x2, y2, obj, cls_conf, cls in dets:
+        x1, y1, x2, y2 = (v / ratio for v in (x1, y1, x2, y2))
+        results.append(
+            {
+                "image_id": int(image_id),
+                "category_id": int(class_ids[int(cls)]),
+                "bbox": [float(x1), float(y1), float(x2 - x1), float(y2 - y1)],
+                "score": float(obj * cls_conf),
+            }
+        )
+    return results
+
+
 def draw(img_bgr, dets, path):
     if dets:
         boxes = np.array([d["box"] for d in dets])
