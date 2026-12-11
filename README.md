@@ -85,9 +85,9 @@ ros2 topic list
 ros2 topic hz /camera/image_raw
 \`\`\`
 
-## Object detection on a PC (Phase 2, work in progress)
+## Object detection on a PC (Phase 2)
 
-YOLOX-S -> ONNX -> TensorRT, run on an x86_64 PC (RTX 4060, WSL2). Results will be filled in by the COCO evaluation in Phase 2; the single-image check below is only a smoke test.
+YOLOX-S -> ONNX -> TensorRT, run on an x86_64 PC (RTX 4060, WSL2).
 
 Set up the environment as described at the top of `requirements-pc.txt`, then:
 
@@ -104,6 +104,49 @@ python scripts/infer.py --image ~/src/YOLOX/assets/dog.jpg --ckpt $M/yolox_s.pth
 ```
 
 `infer.py` prints detections and inference-only latency (mean / p50 / p99 over 100 runs after warmup) for each backend, compares each engine's detections with the PyTorch FP32 reference, and writes annotated images and a JSON report.
+
+### COCO evaluation results (PC)
+
+YOLOX-S, 640x640, batch 1, official weights (`yolox_s.pth`, release 0.1.1rc0).
+
+**500-image subset** (`data/coco_val2017_subset500.txt`, seed 0):
+
+| Backend | mAP | AP50 | Latency mean / p50 / p99 (ms) | Engine size | TRT device memory | Peak GPU memory increase |
+|---|---|---|---|---|---|---|
+| PyTorch FP32 | 40.35 | 59.28 | 8.65 / 8.63 / 10.03 | - | (allocator peak 83.7 MiB) | 120 MiB |
+| TensorRT FP32 | 40.35 | 59.28 | 3.85 / 3.84 / 4.24 | 49.2 MiB | 34.0 MiB | 96 MiB |
+| TensorRT FP16 | 40.34 | 59.25 | 1.93 / 1.88 / 2.55 | 20.6 MiB | 15.3 MiB | 62 MiB |
+
+**Full val2017 (5000 images)**, mAP / AP50 / AP small / medium / large:
+
+| Backend | mAP | AP50 | AP_S | AP_M | AP_L |
+|---|---|---|---|---|---|
+| PyTorch FP32 | 40.26 | 58.92 | 23.15 | 44.62 | 53.92 |
+| TensorRT FP32 | 40.26 | 58.92 | 23.15 | 44.62 | 53.92 |
+| TensorRT FP16 | 40.25 | 58.91 | 23.13 | 44.60 | 53.93 |
+
+The official YOLOX `tools/eval.py` gives 40.3 mAP for the same weights in this environment, matching `eval_coco.py`. The published figure is 40.5; the 0.2-point gap is not yet explained.
+
+Conditions:
+
+- GPU: GeForce RTX 4060 8 GB under WSL2, shared with the desktop display; TensorRT 10.3.0, PyTorch 2.6.0 (cu124).
+- Accuracy follows the official YOLOX evaluation: letterbox to 640x640 (pad 114, BGR, no normalization; `ValTransform(legacy=False)`), `test_conf` 0.01, class-aware NMS 0.65, pycocotools bbox AP.
+- Latency is inference only: one `execute_async_v3` + stream sync (TensorRT) or one forward + `torch.cuda.synchronize` (PyTorch), per image over the evaluated set after 20 warmup runs. Pre/post-processing and host<->device copies are excluded. Numbers vary by roughly 10-30% between runs because the GPU also drives the display.
+- PyTorch and TensorRT FP32 run with TF32 disabled.
+- TRT device memory: `ICudaEngine.device_memory_size_v2` (activation/scratch memory for one execution context; weights not included).
+- Peak GPU memory increase: device-wide used memory (`cudaMemGetInfo`) sampled every 50 images, minus a baseline taken after CUDA context creation. It includes weights, activations, I/O buffers and allocator overhead, and can be disturbed by other processes.
+
+### Reproducing the evaluation
+
+```bash
+python scripts/download_coco.py   # ~1 GB into datasets/coco/ (git-ignored); skips files already present
+S=data/coco_val2017_subset500.txt
+python scripts/eval_coco.py --backend pytorch --ckpt $M/yolox_s.pth --label pytorch_fp32 --subset $S
+python scripts/eval_coco.py --backend trt --engine $M/yolox_s_fp32.engine --label trt_fp32 --subset $S
+python scripts/eval_coco.py --backend trt --engine $M/yolox_s_fp16.engine --label trt_fp16 --subset $S
+```
+
+Drop `--subset` to evaluate all 5000 images. Reports and COCO-format detections are written to `outputs/eval/`. `python scripts/download_coco.py --make-subset` regenerates the subset list.
 
 ## Architecture
 
