@@ -68,6 +68,8 @@ def main():
     p.add_argument("--ckpt", type=Path, help="YOLOX .pth (pytorch backend)")
     p.add_argument("--engine", type=Path, help="TensorRT engine (trt backend)")
     p.add_argument("--onnx", type=Path, help="ONNX model (ort backend)")
+    p.add_argument("--ort-device", choices=["cuda", "cpu"], default="cuda",
+                   help="ort backend execution provider (cpu: CPUExecutionProvider only)")
     p.add_argument("--label", required=True, help="name used for output files, e.g. trt_fp16")
     p.add_argument("--coco-root", type=Path, default=REPO / "datasets" / "coco")
     p.add_argument("--subset", type=Path, help="image id list; default: all 5000 val2017 images")
@@ -102,7 +104,9 @@ def main():
         runner = TorchRunner(args.ckpt)
     elif args.backend == "ort":
         from runners import OrtRunner
-        runner = OrtRunner(args.onnx)
+        providers = ("CPUExecutionProvider",) if args.ort_device == "cpu" else (
+            "CUDAExecutionProvider", "CPUExecutionProvider")
+        runner = OrtRunner(args.onnx, providers)
     else:
         from runners import TrtRunner
         runner = TrtRunner(args.engine)
