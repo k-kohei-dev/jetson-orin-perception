@@ -122,6 +122,7 @@ C〜E の最良は E（Percentile）で、A からの低下は 0.51 点。「1.0
 ### 実装上の判断と気づいたこと
 
 - メモリ: ORT の Entropy / Percentile（MinMax も）は、キャリブレーション対象の全テンソルを全画像ぶんメモリにためてから集計する。対象は Conv の入出力 150 個で 1 枚あたり約 246 MiB、512 枚では約 123 GiB になり、この PC（31 GB）に収まらない。枚数は変えず、ORT の `CalibStridedMinMax`（名前に反して全手法で使われる）で 16 枚ずつ流した。MinMax は一括と同じ結果になる。Entropy / Percentile はヒストグラムを 16 枚ごとに足し合わせるので、最初の 16 枚でビンの幅が決まる（Percentile は範囲外の値が来るとビンを足して広げ、Entropy は範囲を広げて詰め直す）。一括で流した場合と完全には一致しない。最大 RSS は約 6 GB。
+  - 2026-12-19: 16 枚ずつ流す方法をメンテナーが承認した。枚数（512）と手法は変えていないので、比較条件の変更には当たらないと判断した。
 - ビン数は ORT の既定のまま（Entropy 128、Percentile 2048）。TensorRT 自身の Entropy キャリブレータ（2048 ビン）とは別物。
 - キャリブレーション時の活性の範囲は ORT の既定（MinMax / Entropy は非対称に集計し、量子化時に `ActivationSymmetric` で対称にする。Percentile は絶対値で集計）。
 - 層の情報: 83 個の Conv はすべて INT8 の入力と INT8 の重みで動いた。head の `reg_preds.N` と `obj_preds.N` は入力が同じなので 1 つの層に融合され、engine の畳み込み層は 80 個。Conv ごとの判定は、層の `Metadata` に並ぶ ONNX ノード名から対応付けた（`scripts/layer_precision.py`）。
