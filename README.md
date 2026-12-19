@@ -138,6 +138,17 @@ YOLOX-S, 640x640, batch 1, official weights (`yolox_s.pth`, release 0.1.1rc0).
 
 Latency here is for reference only (same GPU-sharing caveat as above); speed conclusions will come from the Jetson.
 
+**Robustness of the INT8 results (experiment 002)**, full val2017. Each calibration method was run with three different 512-image calibration sets (train2017, seeds 0, 1 and 2); the spread is max - min over the three seeds. All engines run 83/83 Conv in INT8. Details: [docs/experiments/002-int8-robustness.md](docs/experiments/002-int8-robustness.md).
+
+| Calibration | mAP (seed 0 / 1 / 2) | Spread | AP_S (seed 0 / 1 / 2) | Spread |
+|---|---|---|---|---|
+| MinMax | 38.69 / 38.44 / 38.81 | 0.37 | 21.12 / 21.47 / 21.86 | 0.74 |
+| Entropy, 128 bins | 39.05 / 38.86 / 38.78 | 0.27 | 21.86 / 21.82 / 21.72 | 0.14 |
+| Percentile 99.999 | 39.75 / 39.73 / 39.67 | 0.08 | 22.94 / 22.49 / 22.81 | 0.45 |
+| Entropy, 2048 bins | 39.21 (seed 0) | - | 22.60 (seed 0) | - |
+
+FP32 reference: mAP 40.26, AP_S 23.15. ONNX Runtime with symmetric range collection gives the same Entropy model as the default, because ORT 1.24.4 already builds Entropy histograms symmetric around zero. The Q/DQ models are checked against ONNX Runtime on CPU; its CUDA execution provider differs from the CPU result by up to 0.39 mAP for the same model.
+
 The official YOLOX `tools/eval.py` gives 40.3 mAP for the same weights in this environment, matching `eval_coco.py`. The published figure is 40.5; the 0.2-point gap is not yet explained.
 
 Conditions:

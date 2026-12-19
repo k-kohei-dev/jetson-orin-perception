@@ -81,6 +81,8 @@ YOLOX-S、640x640、batch 1、RTX 4060（WSL2、画面表示と共有）、Tenso
 | 4 | ORT と TensorRT の mAP の差が 0.3 以内（500 枚） | MinMax 0.24、Entropy 0.24、Percentile 0.04 | 合格 |
 | 5 | 既存と追加のテストがすべて PASS | 29 passed | 合格 |
 
+条件 4 の確かめ直し（2026-12-20、[002](002-int8-robustness.md)）: ORT の CUDA 実行は、同じ Q/DQ 入り ONNX でも CPU 実行と最大 0.39 違うので、参照を CPU 実行に変えて確かめ直した。CPU 実行と TensorRT の差は MinMax 0.06、Entropy 0.18、Percentile 0.16 で、合格のまま。
+
 条件 4 の内訳（500 枚、mAP / AP50 / AP75）:
 
 | 手法 | ONNX Runtime | TensorRT |
