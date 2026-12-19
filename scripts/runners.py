@@ -1,4 +1,4 @@
-"""Inference backends for YOLOX-S: TensorRT engine and PyTorch FP32 reference.
+"""Inference backends for YOLOX-S: TensorRT engine, ONNX Runtime and PyTorch FP32 reference.
 
 Both expose the same interface:
   infer(blob) -> (raw head output 1xNx85 float32, inference-only ms)
@@ -110,6 +110,46 @@ class TrtRunner:
             _ck(cudart.cudaFree(ptr))
         self.dev.clear()
         _ck(cudart.cudaStreamDestroy(self.stream))
+
+
+class OrtRunner:
+    """ONNX Runtime session (CUDA EP, TF32 off; CPU EP as fallback).
+
+    Used to run a Q/DQ ONNX model as the reference for its TensorRT engine:
+    ORT executes QuantizeLinear/DequantizeLinear and the float ops literally
+    (simulated quantization). Latency includes ORT's host<->device copies.
+    """
+
+    def __init__(self, onnx_path, providers=("CUDAExecutionProvider", "CPUExecutionProvider")):
+        import onnxruntime as ort
+
+        provider_list = [("CUDAExecutionProvider", {"use_tf32": 0}) if p == "CUDAExecutionProvider" else p
+                         for p in providers]
+        self.sess = ort.InferenceSession(str(onnx_path), providers=provider_list)
+        self.input_name = self.sess.get_inputs()[0].name
+        self.blob = None
+
+    def infer(self, blob):
+        self.blob = blob
+        t0 = time.perf_counter()
+        out = self.sess.run(None, {self.input_name: blob})[0]
+        return out.astype(np.float32), (time.perf_counter() - t0) * 1e3
+
+    def bench(self, warmup, iters):
+        for _ in range(warmup):
+            self.sess.run(None, {self.input_name: self.blob})
+        samples = []
+        for _ in range(iters):
+            t0 = time.perf_counter()
+            self.sess.run(None, {self.input_name: self.blob})
+            samples.append((time.perf_counter() - t0) * 1e3)
+        return stats(samples)
+
+    def memory_info(self):
+        return {"ort_providers": self.sess.get_providers()}
+
+    def close(self):
+        pass
 
 
 class TorchRunner:

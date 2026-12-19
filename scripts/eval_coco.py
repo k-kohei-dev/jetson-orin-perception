@@ -15,6 +15,7 @@ Examples:
   python scripts/eval_coco.py --backend pytorch --ckpt yolox_s.pth --label pytorch_fp32
   python scripts/eval_coco.py --backend trt --engine yolox_s_fp16.engine --label trt_fp16 \
       --subset data/coco_val2017_subset500.txt
+  python scripts/eval_coco.py --backend ort --onnx yolox_s_int8_minmax.onnx --label ort_int8_minmax
 """
 
 import argparse
@@ -63,9 +64,10 @@ def coco_metrics(coco_gt, results, img_ids):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--backend", choices=["pytorch", "trt"], required=True)
+    p.add_argument("--backend", choices=["pytorch", "trt", "ort"], required=True)
     p.add_argument("--ckpt", type=Path, help="YOLOX .pth (pytorch backend)")
     p.add_argument("--engine", type=Path, help="TensorRT engine (trt backend)")
+    p.add_argument("--onnx", type=Path, help="ONNX model (ort backend)")
     p.add_argument("--label", required=True, help="name used for output files, e.g. trt_fp16")
     p.add_argument("--coco-root", type=Path, default=REPO / "datasets" / "coco")
     p.add_argument("--subset", type=Path, help="image id list; default: all 5000 val2017 images")
@@ -80,6 +82,8 @@ def main():
         p.error("--ckpt is required for --backend pytorch")
     if args.backend == "trt" and not args.engine:
         p.error("--engine is required for --backend trt")
+    if args.backend == "ort" and not args.onnx:
+        p.error("--onnx is required for --backend ort")
 
     with contextlib.redirect_stdout(io.StringIO()):
         coco_gt = COCO(str(args.coco_root / "annotations" / "instances_val2017.json"))
@@ -96,6 +100,9 @@ def main():
     if args.backend == "pytorch":
         from runners import TorchRunner
         runner = TorchRunner(args.ckpt)
+    elif args.backend == "ort":
+        from runners import OrtRunner
+        runner = OrtRunner(args.onnx)
     else:
         from runners import TrtRunner
         runner = TrtRunner(args.engine)
@@ -137,7 +144,7 @@ def main():
     report = {
         "label": args.label,
         "backend": args.backend,
-        "model": str(args.engine or args.ckpt),
+        "model": str(args.engine or args.onnx or args.ckpt),
         "subset": str(args.subset) if args.subset else "val2017 (all)",
         "num_images": len(img_ids),
         "conf_thre": args.conf,
