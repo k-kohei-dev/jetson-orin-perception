@@ -125,6 +125,19 @@ YOLOX-S, 640x640, batch 1, official weights (`yolox_s.pth`, release 0.1.1rc0).
 | TensorRT FP32 | 40.26 | 58.92 | 23.15 | 44.62 | 53.92 |
 | TensorRT FP16 | 40.25 | 58.91 | 23.13 | 44.60 | 53.93 |
 
+**INT8 post-training quantization (experiment 001)**, full val2017, TensorRT engines rebuilt from an opset 13 ONNX. INT8 rows quantize the inputs and weights of all 83 Conv layers (Q/DQ ONNX from `onnxruntime.quantization.quantize_static`, symmetric, per-channel weights, 512 COCO train2017 calibration images); the engine inspector confirms 83/83 Conv run in INT8. Details and validity checks: [docs/experiments/001-int8-ptq.md](docs/experiments/001-int8-ptq.md).
+
+| Config | mAP | AP50 | AP75 | Latency mean / p99 (ms) | Engine size |
+|---|---|---|---|---|---|
+| FP32 | 40.26 | 58.92 | 43.58 | 4.01 / 4.46 | 49.6 MiB |
+| FP16 | 40.26 | 58.91 | 43.65 | 2.73 / 3.52 | 20.5 MiB |
+| INT8 MinMax, rest FP32 | 38.69 | 57.59 | 41.90 | 2.32 / 3.82 | 12.0 MiB |
+| INT8 Entropy, rest FP32 | 39.05 | 58.00 | 42.65 | 2.21 / 3.35 | 12.0 MiB |
+| INT8 Percentile 99.999, rest FP32 | 39.75 | 58.63 | 43.15 | 2.30 / 3.80 | 11.5 MiB |
+| INT8 Percentile 99.999, rest FP16 | 39.66 | 58.56 | 43.05 | 2.33 / 3.71 | 12.1 MiB |
+
+Latency here is for reference only (same GPU-sharing caveat as above); speed conclusions will come from the Jetson.
+
 The official YOLOX `tools/eval.py` gives 40.3 mAP for the same weights in this environment, matching `eval_coco.py`. The published figure is 40.5; the 0.2-point gap is not yet explained.
 
 Conditions:
