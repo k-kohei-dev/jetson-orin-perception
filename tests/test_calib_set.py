@@ -2,8 +2,10 @@
 
 from pathlib import Path
 
+import pytest
+
 from eval_coco import read_subset
-from make_calib_set import DEFAULT_LIST, VAL_IDS, read_ids, sample_ids
+from make_calib_set import DEFAULT_LIST, VAL_IDS, list_for_seed, read_ids, sample_ids
 
 DATA = Path(__file__).resolve().parent.parent / "data"
 
@@ -36,3 +38,24 @@ class TestSC002CalibrationListIsFixed:
 
         assert sample_ids(pool, 512, 0) == sample_ids(list(reversed(pool)), 512, 0)
         assert sample_ids(pool, 512, 0) != sample_ids(pool, 512, 1)
+
+
+class TestSC004OtherSeedsAreDisjointFromEvaluation:
+    """Experiment 002, validity criterion 4: seed 1 and 2 calibration images are not val2017 images."""
+
+    @pytest.mark.parametrize("seed", [1, 2])
+    def test_given_seed_list_when_compared_then_no_id_is_a_val2017_id(self, seed):
+        ids = read_ids(list_for_seed(seed))
+
+        assert len(ids) == 512 and len(set(ids)) == 512 and ids == sorted(ids)
+        assert set(ids).isdisjoint(read_ids(VAL_IDS))
+
+    @pytest.mark.parametrize("seed", [1, 2])
+    def test_given_seed_list_then_header_records_its_seed_and_it_differs_from_seed_0(self, seed):
+        path = list_for_seed(seed)
+
+        assert f"random.Random({seed})" in path.read_text().splitlines()[0]
+        assert read_ids(path) != read_ids(list_for_seed(0))
+
+    def test_given_seed_0_then_the_experiment_001_list_is_used(self):
+        assert list_for_seed(0) == DEFAULT_LIST

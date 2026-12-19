@@ -1,13 +1,15 @@
 """Pick and download the INT8 calibration images (COCO train2017).
 
 The calibration set is a seeded random sample of train2017 image ids, so it
-cannot overlap with the val2017 images used for evaluation. The id list is
-committed (data/coco_train2017_calib512.txt); the images go to
+cannot overlap with the val2017 images used for evaluation. The id lists are
+committed (data/coco_train2017_calib512.txt for seed 0,
+data/coco_train2017_calib512_seed<N>.txt for other seeds); the images go to
 datasets/coco/train2017/ (git-ignored) and are fetched one by one from
 images.cocodataset.org, only the ones in the list.
 
-  python scripts/make_calib_set.py              # download images in the committed list
-  python scripts/make_calib_set.py --make-list  # (re)generate the list, then download
+  python scripts/make_calib_set.py                       # download images in the seed 0 list
+  python scripts/make_calib_set.py --seed 1              # same for the seed 1 list
+  python scripts/make_calib_set.py --make-list --seed 1  # (re)generate a list, then download
 """
 
 import argparse
@@ -27,6 +29,13 @@ TRAIN_URL = "http://images.cocodataset.org/train2017/{:012d}.jpg"
 TRAIN_IMAGE_INFO = "annotations/captions_train2017.json"
 DEFAULT_LIST = REPO / "data" / "coco_train2017_calib512.txt"
 VAL_IDS = REPO / "data" / "coco_val2017_ids.txt"
+
+
+def list_for_seed(seed, size=512):
+    """Committed id list for a seed (seed 0 keeps its experiment-001 name)."""
+    if seed == 0 and size == 512:
+        return DEFAULT_LIST
+    return REPO / "data" / f"coco_train2017_calib{size}_seed{seed}.txt"
 
 
 def read_ids(path):
@@ -77,11 +86,12 @@ def fetch_images(ids, img_dir):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--root", type=Path, default=REPO / "datasets" / "coco")
-    p.add_argument("--list", type=Path, default=DEFAULT_LIST)
+    p.add_argument("--list", type=Path, help="id list; default: the committed list for --seed")
     p.add_argument("--make-list", action="store_true")
     p.add_argument("--size", type=int, default=512)
     p.add_argument("--seed", type=int, default=0)
     args = p.parse_args()
+    args.list = args.list or list_for_seed(args.seed, args.size)
 
     if args.make_list:
         write_list(args.list, sample_ids(train_ids(args.root), args.size, args.seed), args.size, args.seed)
