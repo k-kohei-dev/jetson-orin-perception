@@ -103,7 +103,7 @@ RTX 4060（WSL2、画面表示と共有）、TensorRT 10.3.0、engine は W2 の
 - ASan / LSan: CUDA を ASan 下で動かすには `ASAN_OPTIONS=protect_shadow_gap=0` が必要だった（ないと `cudaStreamCreate` が out of memory で失敗し、例外で止まった）。抑制ファイルなしで 500 枚を流すと、リークの報告は 2 件だけで、どちらも WSL2 の CUDA ドライバー（`/usr/lib/wsl/lib/libcuda.so.1`、`cuGetProcAddress_v2` の中の 260 バイトと 20 バイト）が確保したものだった。この 2 件だけを `cpp/trt_runner/lsan.supp`（`leak:libcuda.so.1`）で除外した。
 - NMS の単体テスト: 残る箱・順番・クラス・スコアは完全一致を求める。座標だけは 2e-4 px までの差を許した。箱の大きさは `exp` で求めるが、NumPy の float32 の `exp`（SIMD 実装）は正しい丸めから最大 2 ulp ずれ、glibc の `expf` はほぼ正しく丸めるため（10 万個の入力で NumPy は 38,800 個、glibc は 67 個が正しい丸めと違った）。前処理の単体テストは完全一致で通っている。
 - 後処理は torchvision の `batched_nms` の 2 つの経路（候補 1000 個以下は座標をずらして 1 回の NMS、1000 個より多いとクラスごとの NMS）をそのまま写した。単体テストの fixture は両方の経路を通る（候補 280 個と 1,411 個）。
-- ビルドに使うもの（承認内容からの逸脱）: pip の `nvidia-cuda-runtime-cu12`（CUDA 12.4）には、`cuda_runtime_api.h` が読み込む `crt/host_defines.h` などの `crt/` が入っていない。venv に torch の依存としてすでに入っている triton が、同じ CUDA 12.4 のヘッダーを `crt/` つきで持っている（`cuda_runtime_api.h` と `driver_types.h` はバイト単位で同一）。`crt/` だけをそこから使い、CMake で `CUDART_VERSION` が一致することを確かめている。新しく入れたものはない。
+- ビルドに使うもの（承認内容からの逸脱。2026-12-21 に本人が承認。PC だけの回避策で、crt/ がある環境（Jetson の JetPack など）では使われない）: pip の `nvidia-cuda-runtime-cu12`（CUDA 12.4）には、`cuda_runtime_api.h` が読み込む `crt/host_defines.h` などの `crt/` が入っていない。venv に torch の依存としてすでに入っている triton が、同じ CUDA 12.4 のヘッダーを `crt/` つきで持っている（`cuda_runtime_api.h` と `driver_types.h` はバイト単位で同一）。`crt/` だけをそこから使い、CMake で `CUDART_VERSION` が一致することを確かめている。新しく入れたものはない。
 - RAII: runtime・engine・context は `TrtEngine` のメンバーの `unique_ptr` で、宣言の順（logger → runtime → engine → context → stream → バッファ）と逆に破棄される。GPU のメモリ（`DeviceBuffer`）と stream（`CudaStream`）は、`cudaFree` / `cudaStreamDestroy` を呼ぶ deleter つきの `unique_ptr` で持ち、コピーを禁止している。
 
 ### 再現手順
