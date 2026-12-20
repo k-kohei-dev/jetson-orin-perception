@@ -1,0 +1,6 @@
+# LeakSanitizer suppressions for trt_runner (experiment 003, condition 4).
+# Only allocations made inside the CUDA driver are suppressed. Without this file
+# the 500-image run reports exactly two leaks, both allocated in the WSL2 CUDA
+# driver (/usr/lib/wsl/lib/libcuda.so.1: 260 bytes via cuGetProcAddress_v2, and
+# 20 bytes), not reachable from trt_runner code.
+leak:libcuda.so.1

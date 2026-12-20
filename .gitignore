@@ -28,3 +28,7 @@ compile_commands.json
 outputs/
 datasets/
 .pytest_cache/
+
+# Fetched third-party sources (TensorRT headers) and C++ build trees
+third_party/
+cpp/*/build*/
