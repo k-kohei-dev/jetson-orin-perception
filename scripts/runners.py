@@ -85,6 +85,27 @@ class TrtRunner:
         _ck(cudart.cudaStreamSynchronize(self.stream))
         return h_out.astype(np.float32), ms
 
+    # Stage-by-stage API (experiment 003). Each call ends with a stream sync, so
+    # wall-clock time around it covers exactly that stage.
+    def upload(self, blob):
+        """Host -> device copy straight from a contiguous float32 blob (pageable memory)."""
+        if blob.dtype != np.float32 or not blob.flags["C_CONTIGUOUS"] or blob.nbytes != self.host[self.input_name].nbytes:
+            raise ValueError("blob must be a contiguous float32 array of the engine input shape")
+        self._memcpy(self.dev[self.input_name], blob.ctypes.data, blob.nbytes,
+                     cudart.cudaMemcpyKind.cudaMemcpyHostToDevice)
+        _ck(cudart.cudaStreamSynchronize(self.stream))
+
+    def execute(self):
+        self._execute()
+
+    def download(self):
+        """Device -> host copy into the runner's output buffer (overwritten by the next call)."""
+        h_out = self.host[self.output_name]
+        self._memcpy(h_out.ctypes.data, self.dev[self.output_name], h_out.nbytes,
+                     cudart.cudaMemcpyKind.cudaMemcpyDeviceToHost)
+        _ck(cudart.cudaStreamSynchronize(self.stream))
+        return h_out
+
     def bench(self, warmup, iters):
         for _ in range(warmup):
             self._execute()
