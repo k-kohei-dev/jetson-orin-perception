@@ -1,6 +1,6 @@
 # 003: C++ で TensorRT の推論を動かし、Python と比べる（PC）
 
-- 状態: 実装中（予想を記録済み、2026-12-21）
+- 状態: PC での計測済み（結果は末尾）
 - 作成日: 2026-12-21
 - ブランチ: `exp/003-cpp-trt-runner`
 - 前提: W8（C++ の推論ノード）の前倒し。推論の部分だけを先に C++ にし、ROS 2 への接続は W8 で行う。番号 003 は、もともと混合精度の予定だったが、[ADR 0001](../adr/0001-int8-calibration.md) で当面行わないことにしたので、この実験に使う。
@@ -62,3 +62,70 @@
 - 前処理・後処理が推論より長ければ、W10 の改善候補は「前処理の GPU 化」が有力。推論が一番長ければ、W10 では推論の設定（batch・精度など）を見る。
 - C の推論の時間が P と同じくらいなら、TensorRT の推論そのものは言語に関係なく、C++ の利点は推論の前後にあると読む。
 - 予想 1 で出力がずれた場合、条件 3（同じ入力での一致）と比べて、ずれが前処理（OpenCV の版の違いなど）から来たのか推論から来たのかを切り分ける。
+
+## 結果（PC、2026-12-21）
+
+RTX 4060（WSL2、画面表示と共有）、TensorRT 10.3.0、engine は W2 の FP16（`yolox_s_fp16.engine`、opset 11 の ONNX から作ったもの）。画像は `data/coco_val2017_subset500.txt` の 500 枚、warmup は先頭の 20 枚を同じ流れで 1 回ずつ。P と C を P → C の順で交互に 3 回ずつ流した。
+
+### 数字を信用する条件
+
+| # | 条件 | 結果 | 合否 |
+|---|---|---|---|
+| 1 | P の mAP が 40.34 ± 0.05 | 3 回とも 40.34 | 合格 |
+| 2 | C の mAP が P と ± 0.05 以内 | 3 回とも 40.34（検出数も 23,699 で同じ） | 合格 |
+| 3 | 同じ前処理済みの入力で、出力の最大の差が 1e-3 以内 | 500 枚で最大の差 0.0（完全に一致） | 合格 |
+| 4 | ASan / LSan でエラーとリークが出ない | エラー 0、リーク 0（ドライバー内の 2 件を除外。下記） | 合格 |
+| 5 | Python のテストと C++ の前処理・NMS の単体テストが PASS | pytest 38 passed、ctest 12 passed（ASan つきでも 12 passed） | 合格 |
+
+条件 3 のついでに、C++ の前処理（OpenCV 4.6 の `imread` と `resize`）と Python の前処理（opencv-python 5.1）も 500 枚で比べた。値はすべて一致した（違う値 0 個）。
+
+### 段階ごとの時間（1 枚あたり、ms）
+
+中央値 / p99。3 回それぞれの値と、3 回の平均。
+
+| 段階 | P 1 回目 | P 2 回目 | P 3 回目 | P 平均 | C 1 回目 | C 2 回目 | C 3 回目 | C 平均 | C / P（中央値の平均） |
+|---|---|---|---|---|---|---|---|---|---|
+| 前処理 | 0.79 / 1.32 | 0.66 / 1.12 | 0.72 / 1.12 | 0.72 / 1.19 | 1.16 / 1.48 | 0.59 / 1.05 | 0.57 / 0.89 | 0.77 / 1.14 | 1.07 |
+| GPU への転送 | 0.55 / 0.81 | 0.57 / 0.70 | 0.54 / 0.72 | 0.55 / 0.74 | 0.50 / 0.62 | 0.49 / 0.56 | 0.50 / 0.58 | 0.50 / 0.59 | 0.90 |
+| 推論 | 1.81 / 3.29 | 1.76 / 3.32 | 1.76 / 4.46 | 1.78 / 3.69 | 1.63 / 1.97 | 1.65 / 1.89 | 1.63 / 1.88 | 1.64 / 1.91 | 0.92 |
+| CPU への転送 | 0.43 / 0.62 | 0.42 / 0.49 | 0.42 / 0.52 | 0.42 / 0.54 | 0.38 / 0.46 | 0.38 / 0.45 | 0.37 / 0.44 | 0.38 / 0.45 | 0.89 |
+| 後処理 | 1.46 / 2.63 | 1.38 / 2.23 | 1.32 / 2.46 | 1.38 / 2.44 | 0.37 / 0.90 | 0.38 / 0.90 | 0.38 / 0.82 | 0.38 / 0.87 | 0.27 |
+| 合計 | 5.18 / 7.10 | 5.03 / 7.39 | 4.99 / 7.74 | 5.07 / 7.41 | 4.09 / 5.34 | 3.55 / 4.55 | 3.52 / 4.19 | 3.72 / 4.69 | 0.73 |
+
+合計は 1 枚ごとの 5 段階の和の中央値 / p99（段階ごとの中央値の和ではない）。
+
+### 計測の条件と気づいたこと
+
+- 時間の区切り: どちらも段階ごとに stream を同期してから時刻を取る。画像の読み込みは計測の前にすべて済ませる。COCO 形式への変換は含めない。
+- 転送: P も C も、ページロックしていない通常のメモリから `cudaMemcpyAsync` する（P は NumPy 配列から直接）。
+- C の前処理の 1 回目（1.16 ms）は 2・3 回目（約 0.58 ms）の 2 倍だった。動作確認で 1 回だけ流したときも 1.10 ms だった。原因は調べていない（推測: 最初の実行の OpenCV のスレッドやキャッシュ、CPU のクロック）。
+- C の推論の p99 は 1.9 ms 前後で安定していた。P は 3.3〜4.5 ms とばらついた。推論の中身は同じ engine なので、差は Python 側の呼び出しの間に入る処理によるとみている（未確認）。
+- ASan / LSan: CUDA を ASan 下で動かすには `ASAN_OPTIONS=protect_shadow_gap=0` が必要だった（ないと `cudaStreamCreate` が out of memory で失敗し、例外で止まった）。抑制ファイルなしで 500 枚を流すと、リークの報告は 2 件だけで、どちらも WSL2 の CUDA ドライバー（`/usr/lib/wsl/lib/libcuda.so.1`、`cuGetProcAddress_v2` の中の 260 バイトと 20 バイト）が確保したものだった。この 2 件だけを `cpp/trt_runner/lsan.supp`（`leak:libcuda.so.1`）で除外した。
+- NMS の単体テスト: 残る箱・順番・クラス・スコアは完全一致を求める。座標だけは 2e-4 px までの差を許した。箱の大きさは `exp` で求めるが、NumPy の float32 の `exp`（SIMD 実装）は正しい丸めから最大 2 ulp ずれ、glibc の `expf` はほぼ正しく丸めるため（10 万個の入力で NumPy は 38,800 個、glibc は 67 個が正しい丸めと違った）。前処理の単体テストは完全一致で通っている。
+- 後処理は torchvision の `batched_nms` の 2 つの経路（候補 1000 個以下は座標をずらして 1 回の NMS、1000 個より多いとクラスごとの NMS）をそのまま写した。単体テストの fixture は両方の経路を通る（候補 280 個と 1,411 個）。
+- ビルドに使うもの（承認内容からの逸脱）: pip の `nvidia-cuda-runtime-cu12`（CUDA 12.4）には、`cuda_runtime_api.h` が読み込む `crt/host_defines.h` などの `crt/` が入っていない。venv に torch の依存としてすでに入っている triton が、同じ CUDA 12.4 のヘッダーを `crt/` つきで持っている（`cuda_runtime_api.h` と `driver_types.h` はバイト単位で同一）。`crt/` だけをそこから使い、CMake で `CUDART_VERSION` が一致することを確かめている。新しく入れたものはない。
+- RAII: runtime・engine・context は `TrtEngine` のメンバーの `unique_ptr` で、宣言の順（logger → runtime → engine → context → stream → バッファ）と逆に破棄される。GPU のメモリ（`DeviceBuffer`）と stream（`CudaStream`）は、`cudaFree` / `cudaStreamDestroy` を呼ぶ deleter つきの `unique_ptr` で持ち、コピーを禁止している。
+
+### 再現手順
+
+```bash
+E=~/models/yolox/yolox_s_fp16.engine
+cmake -S cpp/trt_runner -B cpp/trt_runner/build -DCMAKE_BUILD_TYPE=Release   # TensorRT のヘッダーを third_party/ に取得
+cmake --build cpp/trt_runner/build -j && ctest --test-dir cpp/trt_runner/build
+python scripts/stage_bench.py manifest
+for r in 1 2 3; do
+  python scripts/stage_bench.py run --engine $E --label P_run$r
+  cpp/trt_runner/build/trt_runner --engine $E --manifest outputs/stages/manifest.txt --out-dir outputs/stages --label C_run$r
+  python scripts/stage_bench.py score --label C_run$r
+done
+python scripts/stage_bench.py summary --labels P_run1 C_run1 P_run2 C_run2 P_run3 C_run3
+# 条件 3（約 7 GB を書き出す）
+python scripts/stage_bench.py dump-raw --engine $E
+cpp/trt_runner/build/trt_runner --engine $E --raw-dir outputs/stages/raw
+python scripts/stage_bench.py compare-raw
+# 条件 4
+cmake -S cpp/trt_runner -B cpp/trt_runner/build-asan -DCMAKE_BUILD_TYPE=RelWithDebInfo -DTRT_RUNNER_SANITIZE=ON
+cmake --build cpp/trt_runner/build-asan -j
+ASAN_OPTIONS=protect_shadow_gap=0 LSAN_OPTIONS=suppressions=cpp/trt_runner/lsan.supp:print_suppressions=1 \
+  cpp/trt_runner/build-asan/trt_runner --engine $E --manifest outputs/stages/manifest.txt --out-dir outputs/stages --label C_asan
+```

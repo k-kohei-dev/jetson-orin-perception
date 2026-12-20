@@ -172,6 +172,28 @@ python scripts/eval_coco.py --backend trt --engine $M/yolox_s_fp16.engine --labe
 
 Drop `--subset` to evaluate all 5000 images. Reports and COCO-format detections are written to `outputs/eval/`. `python scripts/download_coco.py --make-subset` regenerates the subset list.
 
+### C++ TensorRT runner vs Python, per stage (experiment 003)
+
+`cpp/trt_runner` runs the same FP16 engine from C++ (RAII ownership of the TensorRT runtime/engine/context, device memory and stream; CPU pre/post-processing mirroring the Python code). On the 500-image subset both give mAP 40.34 with identical detections, and for identical preprocessed inputs the raw outputs match exactly. The 500-image run is clean under AddressSanitizer/LeakSanitizer apart from two allocations inside the WSL2 CUDA driver, which are suppressed in `cpp/trt_runner/lsan.supp`.
+
+Per-image time in ms, median / p99, averaged over three alternating runs of each (image decoding excluded; each stage ends with a stream sync; pageable host memory for both):
+
+| Stage | Python | C++ |
+|---|---|---|
+| Preprocess (letterbox, CHW float) | 0.72 / 1.19 | 0.77 / 1.14 |
+| Host -> device | 0.55 / 0.74 | 0.50 / 0.59 |
+| Inference | 1.78 / 3.69 | 1.64 / 1.91 |
+| Device -> host | 0.42 / 0.54 | 0.38 / 0.45 |
+| Postprocess (decode, NMS) | 1.38 / 2.44 | 0.38 / 0.87 |
+| Total | 5.07 / 7.41 | 3.72 / 4.69 |
+
+The C++ preprocessing median was 1.16 ms in the first run and about 0.58 ms in the other two; the cause has not been investigated. Details and reproduction: [docs/experiments/003-cpp-trt-runner.md](docs/experiments/003-cpp-trt-runner.md).
+
+```bash
+cmake -S cpp/trt_runner -B cpp/trt_runner/build -DCMAKE_BUILD_TYPE=Release   # in the venv; fetches TensorRT v10.3.0 headers into third_party/
+cmake --build cpp/trt_runner/build -j && ctest --test-dir cpp/trt_runner/build
+```
+
 ## Architecture
 
 \`\`\`

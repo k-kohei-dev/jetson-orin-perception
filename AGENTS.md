@@ -7,6 +7,7 @@ Edge perception pipeline: IMX219 camera -> YOLOX -> TensorRT -> ROS 2 on Jetson 
 Python commands run in the PC venv (`. ~/venvs/trt/bin/activate && unset PYTHONPATH`).
 
 - test: `python -m pytest -q tests` (CPU only; no GPU or dataset needed)
+- test (C++): `cmake -S cpp/trt_runner -B cpp/trt_runner/build -DCMAKE_BUILD_TYPE=Release && cmake --build cpp/trt_runner/build -j && ctest --test-dir cpp/trt_runner/build` (in the venv; the first configure fetches TensorRT headers into `third_party/`)
 - typecheck: none
 - lint: `python -m py_compile scripts/*.py tests/*.py`
 - preview: `python scripts/infer.py --image ~/src/YOLOX/assets/dog.jpg --ckpt ~/models/yolox/yolox_s.pth --engine fp16=~/models/yolox/yolox_s_fp16.engine --out-dir ~/models/yolox/outputs`
