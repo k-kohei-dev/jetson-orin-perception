@@ -218,6 +218,19 @@ Per-image time in ms, FP16, 500 images, median / p99, averaged over three runs (
 
 Python post-processing takes as long as inference on the Jetson. The evaluation runs there without PyTorch (`requirements-jetson.txt`). Details, validity checks and reproduction: [docs/experiments/004-jetson-fp32-fp16.md](docs/experiments/004-jetson-fp32-fp16.md).
 
+### Jetson Orin Nano Super: INT8 (experiment 005)
+
+The Percentile INT8 model from experiment 001 (83/83 Conv in INT8), with engines built on the Jetson under the same fixed-clock conditions as experiment 004. Full val2017, median inference latency over three alternating runs; the total is the per-image median over 500 images with Python pre/post-processing.
+
+| Config | mAP | AP_S | Inference p50 (ms) | Total (ms) | TRT device memory |
+|---|---|---|---|---|---|
+| FP32 (experiment 004) | 40.26 | 23.15 | 25.5 | - | 35.6 MB |
+| FP16 | 40.25 | 23.11 | 6.36 | 15.45 | 13.7 MB |
+| INT8, rest FP32 | 39.75 | 22.94 | 5.44 | 14.43 | 10.9 MB |
+| INT8, rest FP16 | 39.76 | 22.63 | 5.15 | 14.29 | 10.6 MB |
+
+INT8 cuts inference time by 14-19% relative to FP16 for a 0.5-point mAP drop, far from the 2x suggested by peak compute figures. End to end the gain is about 7%, because Python post-processing (about 6.2 ms) is unchanged. Details: [docs/experiments/005-jetson-int8.md](docs/experiments/005-jetson-int8.md).
+
 ## Architecture
 
 \`\`\`
