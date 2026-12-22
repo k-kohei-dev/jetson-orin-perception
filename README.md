@@ -194,6 +194,30 @@ cmake -S cpp/trt_runner -B cpp/trt_runner/build -DCMAKE_BUILD_TYPE=Release   # i
 cmake --build cpp/trt_runner/build -j && ctest --test-dir cpp/trt_runner/build
 ```
 
+### Jetson Orin Nano Super: FP32 / FP16 (experiment 004)
+
+The same ONNX, with engines rebuilt on the Jetson (L4T R36.4.7, TensorRT 10.3.0, MAXN_SUPER, clocks fixed with `jetson_clocks`: GPU 1020 MHz, CPU 1728 MHz). Full val2017; Jetson latency is the median over three runs.
+
+| Precision | mAP Jetson / PC | Inference p50 Jetson / PC (ms) | Jetson / PC |
+|---|---|---|---|
+| FP32 | 40.26 / 40.26 | 25.5 / 3.84 | 6.6x |
+| FP16 | 40.26 / 40.25 | 6.33 / 1.88 | 3.4x |
+
+FP16 is about 4x faster than FP32 on the Jetson, against about 2x on the PC. PC latencies are the 500-image values above, measured on a GPU shared with the display, so treat the ratios as approximate.
+
+Per-image time in ms, FP16, 500 images, median / p99, averaged over three runs (Python, NumPy post-processing on both, image decoding excluded):
+
+| Stage | PC | Jetson |
+|---|---|---|
+| Preprocess | 0.62 / 0.98 | 1.50 / 2.37 |
+| Host -> device | 0.55 / 0.70 | 0.73 / 0.79 |
+| Inference | 1.69 / 2.07 | 6.29 / 6.33 |
+| Device -> host | 0.41 / 0.50 | 0.52 / 0.56 |
+| Postprocess (decode, NMS) | 1.41 / 5.17 | 6.19 / 21.07 |
+| Total | 4.78 / 8.57 | 15.36 / 30.24 |
+
+Python post-processing takes as long as inference on the Jetson. The evaluation runs there without PyTorch (`requirements-jetson.txt`). Details, validity checks and reproduction: [docs/experiments/004-jetson-fp32-fp16.md](docs/experiments/004-jetson-fp32-fp16.md).
+
 ## Architecture
 
 \`\`\`
