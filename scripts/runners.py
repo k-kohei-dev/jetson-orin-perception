@@ -13,7 +13,6 @@ from pathlib import Path
 
 import numpy as np
 import tensorrt as trt
-import torch
 from cuda.bindings import runtime as cudart
 
 
@@ -177,7 +176,10 @@ class TorchRunner:
     """FP32 PyTorch reference on CUDA (TF32 disabled), head decoding off."""
 
     def __init__(self, ckpt, name="yolox-s"):
+        import torch
         from yolox.exp import get_exp
+
+        self.torch = torch
 
         torch.backends.cuda.matmul.allow_tf32 = False
         torch.backends.cudnn.allow_tf32 = False
@@ -189,33 +191,34 @@ class TorchRunner:
         self.x = None
         torch.cuda.reset_peak_memory_stats()
 
-    @torch.inference_mode()
     def infer(self, blob):
-        self.x = torch.from_numpy(blob).cuda()
-        torch.cuda.synchronize()
+        self.x = self.torch.from_numpy(blob).cuda()
+        self.torch.cuda.synchronize()
         t0 = time.perf_counter()
-        out = self.model(self.x)
-        torch.cuda.synchronize()
+        with self.torch.inference_mode():
+            out = self.model(self.x)
+        self.torch.cuda.synchronize()
         ms = (time.perf_counter() - t0) * 1e3
         return out.float().cpu().numpy(), ms
 
-    @torch.inference_mode()
     def bench(self, warmup, iters):
         for _ in range(warmup):
-            self.model(self.x)
-        torch.cuda.synchronize()
+            with self.torch.inference_mode():
+                self.model(self.x)
+        self.torch.cuda.synchronize()
         samples = []
         for _ in range(iters):
             t0 = time.perf_counter()
-            self.model(self.x)
-            torch.cuda.synchronize()
+            with self.torch.inference_mode():
+                self.model(self.x)
+            self.torch.cuda.synchronize()
             samples.append((time.perf_counter() - t0) * 1e3)
         return stats(samples)
 
     def memory_info(self):
         return {
-            "torch_max_allocated_bytes": int(torch.cuda.max_memory_allocated()),
-            "torch_max_reserved_bytes": int(torch.cuda.max_memory_reserved()),
+            "torch_max_allocated_bytes": int(self.torch.cuda.max_memory_allocated()),
+            "torch_max_reserved_bytes": int(self.torch.cuda.max_memory_reserved()),
         }
 
     def close(self):

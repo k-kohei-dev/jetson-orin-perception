@@ -1,14 +1,14 @@
 """Shared YOLOX pre/post-processing helpers (Megvii YOLOX, Apache-2.0).
 
-Requires the Megvii YOLOX source to be importable as ``yolox``
-(e.g. a ``.pth`` file in the venv pointing at a local clone).
+Works without PyTorch and the YOLOX source (see yolox_numpy.py); only draw()
+needs YOLOX importable as ``yolox``.
 """
 
 import cv2
 import numpy as np
-from yolox.data.data_augment import preproc
-from yolox.data.datasets import COCO_CLASSES
-from yolox.utils import demo_postprocess, multiclass_nms, vis
+
+from yolox_numpy import COCO_CLASSES, demo_postprocess, multiclass_nms, preproc
+from yolox_numpy import postprocess as yolox_postprocess
 
 INPUT_SIZE = (640, 640)
 
@@ -51,18 +51,14 @@ def postprocess(raw, ratio, input_size=INPUT_SIZE, score_thr=0.3, nms_thr=0.45):
 
 
 def eval_postprocess(raw, conf_thre=0.01, nms_thre=0.65, num_classes=80):
-    """Official YOLOX evaluation post-processing (yolox.utils.postprocess, CPU).
+    """Official YOLOX evaluation post-processing (NumPy port of yolox.utils.postprocess).
 
     Decodes the raw head output, keeps obj*cls >= conf_thre, class-aware NMS.
     Returns an (N, 7) array [x1, y1, x2, y2, obj, cls_conf, cls_idx] in
     network-input pixels, or an empty (0, 7) array.
     """
-    import torch
-    from yolox.utils import postprocess as yolox_postprocess
-
     decoded = demo_postprocess(raw.astype(np.float32).copy(), INPUT_SIZE)
-    out = yolox_postprocess(torch.from_numpy(decoded), num_classes, conf_thre, nms_thre)[0]
-    return np.zeros((0, 7), np.float32) if out is None else out.numpy()
+    return yolox_postprocess(decoded[0], num_classes, conf_thre, nms_thre)
 
 
 def to_coco(dets, ratio, image_id, class_ids):
@@ -86,6 +82,8 @@ def to_coco(dets, ratio, image_id, class_ids):
 
 def draw(img_bgr, dets, path):
     if dets:
+        from yolox.utils import vis
+
         boxes = np.array([d["box"] for d in dets])
         scores = np.array([d["score"] for d in dets])
         cls_ids = np.array([d["class_id"] for d in dets])

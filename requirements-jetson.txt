@@ -1,0 +1,14 @@
+# Jetson Orin Nano Super (L4T R36.4.7, Python 3.10) evaluation environment.
+# TensorRT 10.3.0, NumPy 1.21.5 and OpenCV 4.5.4 come from the system packages;
+# PyTorch and the YOLOX source are not needed. No sudo (python3-venv is not installed):
+#
+#   python3 -m venv --system-site-packages --without-pip venv && . venv/bin/activate
+#   curl -fsSLO https://bootstrap.pypa.io/pip/pip.pyz
+#   python pip.pyz install --only-binary=:all: -r requirements-jetson.txt
+
+pycocotools==2.0.11
+# 12.x bindings match the CUDA 12.6 runtime of JetPack 6.
+cuda-python==12.9.10
+tqdm==4.70.2
+loguru==0.8.0
+tabulate==0.10.0
