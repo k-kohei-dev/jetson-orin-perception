@@ -231,6 +231,21 @@ The Percentile INT8 model from experiment 001 (83/83 Conv in INT8), with engines
 
 INT8 cuts inference time by 14-19% relative to FP16 for a 0.5-point mAP drop, far from the 2x suggested by peak compute figures. End to end the gain is about 7%, because Python post-processing (about 6.2 ms) is unchanged. Details: [docs/experiments/005-jetson-int8.md](docs/experiments/005-jetson-int8.md).
 
+### Jetson Orin Nano Super: C++ runner vs Python (experiment 006)
+
+Same INT8 engine (non-quantized layers in FP32) and the same 500 images, three alternating runs each, clocks fixed. Median / p99 in ms, averaged over the runs:
+
+| Stage | Python | C++ | C++ / Python |
+|---|---|---|---|
+| Preprocess | 1.49 / 2.47 | 0.76 / 1.49 | 0.51 |
+| Host to device | 0.73 / 0.79 | 0.61 / 0.67 | 0.84 |
+| Inference | 5.43 / 5.47 | 5.12 / 5.39 | 0.94 |
+| Device to host | 0.52 / 0.56 | 0.47 / 0.50 | 0.90 |
+| Postprocess | 6.15 / 20.20 | 0.84 / 1.59 | 0.14 |
+| **Total** | **14.46 / 28.66** | **7.92 / 9.21** | **0.55** |
+
+Total time drops by 45% at the same mAP (39.53 on this subset). Raw network outputs are bit-identical; one of 23,345 detections differs because g++ on aarch64 fuses multiply-add, which moves a box across the NMS threshold. Image decoding and camera capture are not included. Details: [docs/experiments/006-jetson-cpp-runner.md](docs/experiments/006-jetson-cpp-runner.md).
+
 ## Architecture
 
 \`\`\`
