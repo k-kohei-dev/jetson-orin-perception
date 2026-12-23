@@ -8,7 +8,7 @@ Take a camera-input perception pipeline all the way to deployment on an edge dev
 
 ### v1.0 definition of done (target: 2027-03)
 
-1. IMX219 -> YOLOX (object detection) -> ROS 2 publishing runs on the Jetson.
+1. Camera input (simulated or IMX219) -> YOLOX (object detection) -> ROS 2 publishing runs on the Jetson. The simulated camera replays recorded video on the same topic at a fixed frame rate, so runs are repeatable and need no camera hardware. Latency measured with it does not include sensor capture delay.
 2. A comparison table of FP32 / FP16 / INT8 accuracy (mAP), latency, and memory usage, with a root-cause analysis of the INT8 accuracy drop and a data-backed decision on whether mixed precision is needed ([ADR 0001](docs/adr/0001-int8-calibration.md): not needed for now, since Percentile calibration stays within the tolerance).
 3. A per-stage latency breakdown (capture -> acquire -> preprocess -> inference -> postprocess -> publish), with before/after numbers for at least one optimization.
 4. Engine build through benchmarking is reproducible with a single command.
@@ -246,7 +246,7 @@ IMX219 sensor
 - [x] Phase 1: CSI camera capture and ROS 2 publishing
 - [ ] Phase 2: YOLOX-S -> ONNX -> TensorRT FP16 on a PC (RTX 4060); evaluate FP32 / FP16 mAP and latency on a COCO val subset
 - [ ] Phase 3: Reproduce on the Jetson; INT8 PTQ (calibration); mixed precision deferred by [ADR 0001](docs/adr/0001-int8-calibration.md) unless the Jetson drop exceeds 1.0 point
-- [ ] Phase 4: C++ TensorRT inference node connected to the existing camera publisher; per-stage latency measurement and optimization (GPU preprocessing, fewer copies, etc.)
+- [ ] Phase 4: C++ TensorRT inference node connected to the camera topic (simulated camera first, IMX219 optional); per-stage latency measurement and optimization (GPU preprocessing, fewer copies, etc.)
 - [ ] Phase 5: Single-command reproduction, documentation, and demo
 
 ## License
