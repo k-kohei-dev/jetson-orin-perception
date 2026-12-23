@@ -59,7 +59,12 @@ TEST_P(PostprocessMatchesPython, GivenSameRawOutputWhenPostprocessedThenDetectio
     // correctly rounded value, glibc's expf is (almost always) correctly rounded, so
     // coordinates may differ in the last bits. 2 ulp of a 600 px box is ~1.2e-4 px.
     // Which boxes survive, their order, class and scores must be identical.
+    // On aarch64 NumPy uses another exp() implementation, so the tolerance is wider there.
+#if defined(__aarch64__)
+    constexpr float kCoordTol = 1e-3f;
+#else
     constexpr float kCoordTol = 2e-4f;
+#endif
     EXPECT_NEAR(d.x1, e[0], kCoordTol);
     EXPECT_NEAR(d.y1, e[1], kCoordTol);
     EXPECT_NEAR(d.x2, e[2], kCoordTol);

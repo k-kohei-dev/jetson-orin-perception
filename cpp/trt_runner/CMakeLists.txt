@@ -1,6 +1,10 @@
-# trt_runner: YOLOX-S TensorRT inference in C++ (experiment 003).
+# trt_runner: YOLOX-S TensorRT inference in C++ (experiments 003 and 006).
 #
-# No CUDA Toolkit or TensorRT dev package is needed on the PC:
+# Jetson (JetPack 6.2): the TensorRT and CUDA dev files of JetPack are used when both
+# are installed (TRT_RUNNER_SYSTEM_TRT, detected at the first configure):
+#   cmake -S cpp/trt_runner -B cpp/trt_runner/build -DCMAKE_BUILD_TYPE=Release
+#
+# PC: no CUDA Toolkit or TensorRT dev package is needed:
 #   - libnvinfer.so.10 and the CUDA runtime (headers + libcudart.so.12) come from
 #     the pip packages of the Python venv (tensorrt-cu12, nvidia-cuda-runtime-cu12);
 #   - the TensorRT C++ headers are fetched at configure time from the public
@@ -26,7 +30,31 @@ if(TRT_RUNNER_SANITIZE)
 endif()
 add_compile_options(-Wall -Wextra)
 
-# --- pip packages of the venv ------------------------------------------------
+# --- TensorRT / CUDA of the system (JetPack) -----------------------------------
+find_path(SYS_TRT_INCLUDE NAMES NvInfer.h)
+find_library(SYS_NVINFER_LIB NAMES nvinfer)
+find_path(SYS_CUDA_INCLUDE NAMES cuda_runtime_api.h PATHS /usr/local/cuda/include)
+find_library(SYS_CUDART_LIB NAMES cudart PATHS /usr/local/cuda/lib64 /usr/local/cuda/lib)
+if(SYS_TRT_INCLUDE AND SYS_NVINFER_LIB AND SYS_CUDA_INCLUDE AND SYS_CUDART_LIB)
+  set(_sys_found ON)
+else()
+  set(_sys_found OFF)
+endif()
+option(TRT_RUNNER_SYSTEM_TRT "Use the installed TensorRT and CUDA instead of the pip packages" ${_sys_found})
+
+if(TRT_RUNNER_SYSTEM_TRT)
+  if(NOT _sys_found)
+    message(FATAL_ERROR "TRT_RUNNER_SYSTEM_TRT is ON but the TensorRT / CUDA dev files were not found")
+  endif()
+  set(NVINFER_LIB "${SYS_NVINFER_LIB}")
+  set(CUDART_LIB "${SYS_CUDART_LIB}")
+  set(TRT_INCLUDE_DIR "${SYS_TRT_INCLUDE}")
+  set(CUDART_INCLUDE_DIR "${SYS_CUDA_INCLUDE}")
+  set(CUDART_EXTRA_INCLUDE_DIRS "")
+  set(TRT_RUNNER_RPATH "")
+  message(STATUS "System TensorRT ${NVINFER_LIB}, CUDA ${CUDART_LIB}")
+else()
+# --- pip packages of the venv (PC) ----------------------------------------------
 set(Python3_FIND_VIRTUALENV FIRST)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 execute_process(
@@ -91,6 +119,8 @@ if(NOT EXISTS "${TRT_SRC_DIR}/include/NvInfer.h")
   endif()
 endif()
 set(TRT_INCLUDE_DIR "${TRT_SRC_DIR}/include")
+set(TRT_RUNNER_RPATH "${TRT_LIB_DIR};${CUDART_DIR}/lib")
+endif()  # TRT_RUNNER_SYSTEM_TRT
 
 find_package(OpenCV REQUIRED COMPONENTS core imgproc imgcodecs)
 
@@ -103,7 +133,7 @@ target_link_libraries(trt_runner_core PUBLIC opencv_core opencv_imgproc)
 add_executable(trt_runner src/main.cpp src/trt_engine.cpp)
 target_include_directories(trt_runner SYSTEM PRIVATE "${TRT_INCLUDE_DIR}" "${CUDART_INCLUDE_DIR}" ${CUDART_EXTRA_INCLUDE_DIRS})
 target_link_libraries(trt_runner PRIVATE trt_runner_core opencv_imgcodecs "${NVINFER_LIB}" "${CUDART_LIB}")
-set_target_properties(trt_runner PROPERTIES BUILD_RPATH "${TRT_LIB_DIR};${CUDART_DIR}/lib")
+set_target_properties(trt_runner PROPERTIES BUILD_RPATH "${TRT_RUNNER_RPATH}")
 
 # --- tests --------------------------------------------------------------------
 enable_testing()
